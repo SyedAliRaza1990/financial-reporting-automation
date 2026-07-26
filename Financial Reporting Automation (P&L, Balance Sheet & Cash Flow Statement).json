@@ -1,0 +1,257 @@
+{
+  "name": "Financial Reporting Automation (P&L, Balance Sheet & Cash Flow Statement)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -672,
+        0
+      ],
+      "id": "16d7f406-3e4a-415a-b3c8-4fa786c299ee",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1LlQlzUVCny4yfn_YekfZ63Fsla_mCH_0YJqxemHanGg",
+          "mode": "list",
+          "cachedResultName": "Financial Reporting",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1LlQlzUVCny4yfn_YekfZ63Fsla_mCH_0YJqxemHanGg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "General_Ledger",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1LlQlzUVCny4yfn_YekfZ63Fsla_mCH_0YJqxemHanGg/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -432,
+        0
+      ],
+      "id": "9ec38836-b2d5-4758-87e8-9e4ab79260cb",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oyVM3B0KNS3meEc0",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nlet revenue = 0;\nlet cogs = 0;\nlet operatingExpenses = 0;\n\nlet assets = 0;\nlet liabilities = 0;\nlet equity = 0;\n\n// Breakdown maps for detailed line items\nconst revenueDetails = {};\nconst expenseDetails = {};\nconst assetDetails = {};\nconst liabilityDetails = {};\nconst equityDetails = {};\n\nfor (const item of items) {\n  const row = item.json;\n  const account = String(row.Account || '').trim();\n  const category = String(row.Category || '').trim();\n  const amount = parseFloat(row.Amount) || 0;\n\n  // 1. P&L Classification\n  if (category === 'Revenue') {\n    revenue += amount;\n    revenueDetails[account] = (revenueDetails[account] || 0) + amount;\n  } else if (category === 'COGS') {\n    cogs += amount;\n  } else if (category === 'Operating Expense') {\n    operatingExpenses += amount;\n    expenseDetails[account] = (expenseDetails[account] || 0) + amount;\n  }\n\n  // 2. Balance Sheet Classification\n  if (category === 'Asset') {\n    assets += amount;\n    assetDetails[account] = (assetDetails[account] || 0) + amount;\n  } else if (category === 'Liability') {\n    liabilities += amount;\n    liabilityDetails[account] = (liabilityDetails[account] || 0) + amount;\n  } else if (category === 'Equity') {\n    equity += amount;\n    equityDetails[account] = (equityDetails[account] || 0) + amount;\n  }\n}\n\n// Totals & Profit Calculations\nconst grossProfit = revenue - cogs;\nconst netProfit = grossProfit - operatingExpenses;\n\n// Cash Flow Statement (Indirect/Direct breakdown from Ledger)\n// Operating Cash Flow = Net Receipts from Revenue minus Cash Expenses\nconst operatingCashFlow = revenue - cogs - operatingExpenses; \nconst investingCashFlow = -(assetDetails['Equipment Purchase'] || 0); // Capital Expenditure\nconst financingCashFlow = (liabilityDetails['Bank Loan'] || 0) + (equityDetails['Owner Capital'] || 0);\nconst netCashFlow = operatingCashFlow + investingCashFlow + financingCashFlow;\n\nreturn [\n  {\n    json: {\n      period: \"July 2026\",\n      profitAndLoss: {\n        totalRevenue: revenue,\n        totalCOGS: cogs,\n        grossProfit: grossProfit,\n        totalOperatingExpenses: operatingExpenses,\n        netProfit: netProfit,\n        revenueBreakdown: revenueDetails,\n        expenseBreakdown: expenseDetails\n      },\n      balanceSheet: {\n        totalAssets: assets,\n        totalLiabilities: liabilities,\n        totalEquity: equity,\n        totalEquityAndLiabilities: liabilities + equity + netProfit, // Including retained earnings\n        assetBreakdown: assetDetails,\n        liabilityBreakdown: liabilityDetails,\n        equityBreakdown: equityDetails\n      },\n      cashFlow: {\n        operatingCashFlow: operatingCashFlow,\n        investingCashFlow: investingCashFlow,\n        financingCashFlow: financingCashFlow,\n        netCashFlow: netCashFlow\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        0
+      ],
+      "id": "7b7f2888-c9d4-489a-bcd7-02acc1a26939",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are an expert CFO and Senior Financial Analyst. Analyze the following monthly financial results for {{ $json.period }} and generate a structured executive report with these 4 sections:\n\n1. Executive Summary: High-level performance review (Revenue, Net Profit Margin, Cash position).\n2. Profitability Analysis: P&L breakdown, gross margin insights, and top operating expense drivers.\n3. Balance Sheet & Liquidity: Asset composition, Working Capital health, and Leverage (Debt vs Equity).\n4. Strategic CFO Recommendations: 3 actionable steps for next month based on these numbers.\n\nHere is the financial data:\n{{ JSON.stringify($json) }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -48,
+        0
+      ],
+      "id": "0da4506b-fe75-4af7-8b44-91bd0c4b4e01",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "PaB1ri20ep6LPh1i",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "folderId": "10s1yRH5okVqj65yEsdis64K-4bufdfhF",
+        "title": "=Monthly Financial Report - July 2026"
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        304,
+        0
+      ],
+      "id": "5769d50b-906e-4e3b-9e96-d5850331dbf8",
+      "name": "Create a document",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "0yz3KjFMyJK39JIh",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $json.id }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ $('Message a model').item.json.content.parts[0].text }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        512,
+        0
+      ],
+      "id": "814bfc41-b6dc-4b42-979d-514a1765cdd6",
+      "name": "Update a document",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "0yz3KjFMyJK39JIh",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "sheraziali42@gmail.com",
+        "subject": "📊 Executive Financial Performance Report - July 2026",
+        "emailType": "text",
+        "message": "=Dear Management Team,  Please find below the Monthly Financial Performance Report for July 2026.  -------------------------------------------------- {{ $('Message a model').item.json.content.parts[0].text }} --------------------------------------------------  Best regards, Automated CFO Financial Reporting System",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "id": "af113c80-3dde-4f27-bc26-833cf5875067",
+      "name": "Send a message",
+      "webhookId": "dfe65e6f-8d88-46a1-982e-1b17aed5bdc0",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "b7Pn1KhL2L180c2Q",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Create a document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a document": {
+      "main": [
+        [
+          {
+            "node": "Update a document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a document": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "9f68f3b4-2dab-4a99-ad2c-665a808ca610",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fdbda443cf38804f4b7391778895a877dba9b9fc07be8df10733cccfc464fcd4"
+  },
+  "nodeGroups": [],
+  "id": "uhSUcHaueQfbNqBh",
+  "tags": []
+}
